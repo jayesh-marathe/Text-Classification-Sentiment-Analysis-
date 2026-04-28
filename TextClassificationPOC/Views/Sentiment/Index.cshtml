@@ -1,0 +1,186 @@
+@{
+    Layout = null;
+    ViewData["Title"] = "Sentiment Analysis";
+    var prediction = ViewBag.Prediction as string;
+    var confidence  = ViewBag.Confidence as float?;
+    var text        = ViewBag.Text as string;
+    var accuracy    = ViewBag.Accuracy as double?;
+    var isLoaded    = (bool)(ViewBag.IsModelLoaded ?? false);
+    var error       = ViewBag.Error as string;
+    var message     = TempData["Message"] as string;
+    var messageType = TempData["MessageType"] as string;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Real-time sentiment analysis powered by ML.NET — classify text as Positive or Negative." />
+    <title>Sentiment Analysis — TextClassificationPOC</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="~/css/sentiment.css" asp-append-version="true" />
+</head>
+<body>
+
+    <div class="app-shell">
+
+        <header class="neu-header">
+            <div class="header-left">
+                <div class="logo-bubble">🧠</div>
+                <div>
+                    <h1 class="app-title">Sentiment Analyser</h1>
+                    <p class="app-sub">ML.NET · SDCA Logistic Regression</p>
+                </div>
+            </div>
+            <div class="status-pill @(isLoaded ? "pill-ready" : "pill-idle")">
+                <span class="pill-dot"></span>
+                @(isLoaded ? "Model Ready" : "Not Trained")
+            </div>
+        </header>
+
+        @if (!string.IsNullOrEmpty(message))
+        {
+            <div class="neu-toast toast-@messageType" id="toast">
+                <span>@message</span>
+                <button class="toast-x" onclick="document.getElementById('toast').remove()">✕</button>
+            </div>
+        }
+        @if (!string.IsNullOrEmpty(error))
+        {
+            <div class="neu-toast toast-error">
+                <span>⚠️ @error</span>
+            </div>
+        }
+
+        <div class="content-wrap">
+
+            <aside class="left-panel">
+
+                <div class="neu-card">
+                    <p class="card-label">MODEL STATUS</p>
+
+                    <div class="status-row">
+                        <span class="row-key">Status</span>
+                        <span class="row-chip @(isLoaded ? "chip-green" : "chip-red")">
+                            @(isLoaded ? "✅ Loaded" : "❌ Offline")
+                        </span>
+                    </div>
+
+                    @if (accuracy.HasValue && accuracy > 0)
+                    {
+                        <div class="status-row">
+                            <span class="row-key">Accuracy</span>
+                            <span class="row-chip chip-purple">@accuracy.Value.ToString("F1")%</span>
+                        </div>
+                    }
+                </div>
+
+                <div class="neu-card train-card">
+                    <p class="card-label">TRAINING</p>
+                    <form asp-controller="Sentiment" asp-action="TrainModel" method="post" id="trainForm">
+                        <button type="submit" class="neu-btn-primary" id="trainBtn">
+                            <span id="trainLabel">🚀 Train Model</span>
+                        </button>
+                    </form>
+                </div>
+
+            </aside>
+
+            <main class="main-panel">
+
+                <div class="neu-card">
+                    <p class="card-label">ANALYSE TEXT</p>
+
+                    <form asp-controller="Sentiment" asp-action="Predict" method="post" id="predictForm">
+                        <div class="input-wrap">
+                            <textarea
+                                name="text"
+                                id="textInput"
+                                maxlength="500"
+                                rows="5"
+                                placeholder="Enter text to analyse… e.g. 'This product is absolutely amazing!'"
+                                class="neu-textarea">@text</textarea>
+                            <span class="char-tag"><span id="cc">0</span>/500</span>
+                        </div>
+
+                        <div class="samples-row">
+                            <span class="samples-hint">Quick sample:</span>
+                            <button type="button" class="neu-pill-btn" onclick="sample('This product is absolutely fantastic, I love it!')">😊 Positive</button>
+                            <button type="button" class="neu-pill-btn" onclick="sample('Terrible quality, complete waste of money.')">😠 Negative</button>
+                        </div>
+
+                        <div class="action-row">
+                            <button type="submit" class="neu-btn-accent">📊 Analyse</button>
+                            <button type="button" class="neu-btn-ghost" onclick="clearText()">Clear</button>
+                        </div>
+                    </form>
+                </div>
+
+                @if (!string.IsNullOrEmpty(prediction))
+                {
+                    var isPos   = prediction == "Positive";
+                    var confVal = confidence ?? 0f;
+                    var bar     = Math.Min(100, Math.Max(0, confVal));
+
+                    <div class="neu-card result-card @(isPos ? "result-pos" : "result-neg")" id="resultCard">
+                        <div class="result-top">
+                            <span class="result-emoji">@(isPos ? "😊" : "😠")</span>
+                            <div class="result-title-block">
+                                <p class="result-title">@(isPos ? "Positive Sentiment" : "Negative Sentiment")</p>
+                                <p class="result-quote">"@text"</p>
+                            </div>
+                            <span class="result-badge @(isPos ? "badge-pos" : "badge-neg")">@prediction</span>
+                        </div>
+
+                        <div class="conf-section">
+                            <div class="conf-header">
+                                <span class="conf-label">Confidence</span>
+                                <span class="conf-value @(isPos ? "val-pos" : "val-neg")">@confVal.ToString("F1")%</span>
+                            </div>
+                            <div class="conf-track">
+                                <div class="conf-fill @(isPos ? "fill-pos" : "fill-neg")"
+                                     id="confBar"
+                                     style="width:@bar.ToString("F0")%">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+
+            </main>
+        </div>
+
+        <footer class="app-footer">TextClassification<strong>POC</strong> · ML.NET &amp; ASP.NET Core 8 · © @DateTime.Now.Year</footer>
+    </div>
+
+    <script>
+        const inp = document.getElementById('textInput');
+        const cc  = document.getElementById('cc');
+
+        function updateCC() { if (inp && cc) cc.textContent = inp.value.length; }
+        inp?.addEventListener('input', updateCC);
+        updateCC();
+
+        function sample(t) { inp.value = t; updateCC(); inp.focus(); }
+        function clearText() { inp.value = ''; updateCC(); inp.focus(); }
+
+        document.getElementById('trainForm')?.addEventListener('submit', () => {
+            const btn   = document.getElementById('trainBtn');
+            const label = document.getElementById('trainLabel');
+            if (btn)   btn.disabled = true;
+            if (label) label.textContent = '⏳ Training…';
+        });
+
+        const bar = document.getElementById('confBar');
+        if (bar) {
+            const target = bar.style.width;
+            bar.style.width = '0%';
+            setTimeout(() => bar.style.width = target, 150);
+        }
+
+        document.getElementById('resultCard')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    </script>
+</body>
+</html>
